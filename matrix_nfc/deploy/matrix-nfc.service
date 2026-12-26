@@ -1,0 +1,29 @@
+[Unit]
+Description=Exclusive MATRIX Creator PN512 scanner
+After=matrixio-initialize.service matrix-nfc-load.service
+ConditionPathExists=/run/matrix-nfc-ready
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/matrix-nfc-v1
+ExecStart=/usr/bin/python3 -B -m matrix_nfc.daemon
+RuntimeDirectory=matrix-nfc
+RuntimeDirectoryMode=0700
+StateDirectory=matrix-nfc
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+DevicePolicy=closed
+DeviceAllow=/dev/matrix-nfc rw
+CapabilityBoundingSet=
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

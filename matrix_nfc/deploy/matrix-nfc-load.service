@@ -1,0 +1,16 @@
+[Unit]
+Description=Optional verified Creator firmware with stock recovery
+Requires=matrixio-initialize.service
+After=matrixio-initialize.service
+Before=matrix-nfc.service
+ConditionPathExists=/opt/matrix-nfc-v1/enabled
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/matrix-nfc-v1
+ExecStart=/bin/bash /opt/matrix-nfc-v1/deploy/control.sh load
+TimeoutStartSec=230
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

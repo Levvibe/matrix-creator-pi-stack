@@ -1,0 +1,18 @@
+name: Offline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B -m unittest discover -s matrix_nfc/tests -v
+      - run: |
+          for script in matrix_nfc/{deploy,driver,firmware}/*.sh; do
+            bash -n "$script" || exit
+          done
+      - run: cd matrix_nfc/firmware/release && sha256sum -c candidate.sha256
