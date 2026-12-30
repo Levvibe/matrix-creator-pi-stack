@@ -7,3 +7,9 @@ Set up the MATRIX Creator's original Raspberry Pi hardware support, verify the m
 3. See [firmware source and verification](FIRMWARE.md), the [Python example](examples/watch.py), and [license notes](LICENSE.md).
 
 **Hardware-tested baseline:** MATRIX Creator on a Raspberry Pi 3 Model B, 32-bit Raspberry Pi OS Bookworm (armhf), kernel 6.12.62+rpt-rpi-v7. Pi 4B and other combinations are unverified for this release. See the [compatibility table](COMPATIBILITY.md). This is a hardware-only release and does not require Jarvis.
+
+## Call for hardware testers
+
+Have a MATRIX Creator on a Raspberry Pi 4B, 64-bit Raspberry Pi OS Bookworm, or another Pi/kernel combination? Please [open an issue](https://github.com/Levvibe/matrix-creator-pi-stack/issues/new) with your Pi model, OS architecture, kernel version (`uname -r`), what works (microphones, Everloop, sensors, NFC), and any relevant error messages. Remove private information from logs before posting.
+
+These combinations are not yet verified. Start with a spare SD card and follow the compatibility checks; never bypass the firmware or kernel ABI guards. The goal is to make the full stack easier to install and verify without relying on the legacy MATRIX package server.
