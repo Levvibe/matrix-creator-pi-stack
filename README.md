@@ -2,6 +2,8 @@
 
 Set up the MATRIX Creator's original Raspberry Pi hardware support, verify the microphone array, Everloop and sensors, and optionally enable the onboard PN512 NFC reader. The stock drivers and HAL are maintained upstream. This repository pins those source references and includes the combined FPGA release and PN512 driver that were developed for this project.
 
+> **Standalone setup preview:** [Fresh-install quickstart and health checks](QUICKSTART.md). The existing NFC release requires an exact stock installation; a clean system is not yet fully reproduced.
+
 1. Follow [stock setup and compatibility](STOCK-SETUP.md) to prepare a working Creator installation. Use the [hardware check](examples/hardware-check.sh) before trying NFC.
 2. Follow [NFC installation](INSTALL.md) for a temporary test that restores the stock image afterward. Enable NFC at boot only after the test passes.
 3. See [firmware source and verification](FIRMWARE.md), the [Python example](examples/watch.py), and [license notes](LICENSE.md).
