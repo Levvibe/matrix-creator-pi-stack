@@ -10,9 +10,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -B -m unittest discover -s matrix_nfc/tests -v
+      - run: bash setup.sh verify-release
       - run: |
-          for script in matrix_nfc/{deploy,driver,firmware}/*.sh; do
+          for script in setup.sh examples/*.sh upstream/*.sh stock/*.sh matrix_nfc/{deploy,driver,firmware}/*.sh; do
             bash -n "$script" || exit
           done
-      - run: cd matrix_nfc/firmware/release && sha256sum -c candidate.sha256
+      - run: |
+          bash setup.sh --help
+          if bash setup.sh invalid-command; then exit 1; fi
+          if bash setup.sh preflight; then
+            echo 'Preflight must reject an ordinary CI runner'
+            exit 1
+          fi
+      - run: |
+          if bash setup.sh install-stock /dev/null; then exit 1; fi
+          if bash setup.sh rollback-stock; then exit 1; fi

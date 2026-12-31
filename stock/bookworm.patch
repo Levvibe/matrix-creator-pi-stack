@@ -1,0 +1,451 @@
+diff --git a/src/matrixio-core.c b/src/matrixio-core.c
+index 25b779a..54d3acb 100644
+--- a/src/matrixio-core.c
++++ b/src/matrixio-core.c
+@@ -147,7 +147,7 @@ EXPORT_SYMBOL(matrixio_write);
+ static int matrixio_reg_read(void *context, unsigned int reg, unsigned int *val)
+ {
+ 	return matrixio_read((struct matrixio *)(context), reg, sizeof(int16_t),
+-			     &val);
++			     val);
+ }
+ 
+ int matrixio_reg_write(void *context, unsigned int reg, unsigned int val)
+diff --git a/src/matrixio-everloop.c b/src/matrixio-everloop.c
+index aef7c38..9cda66f 100644
+--- a/src/matrixio-everloop.c
++++ b/src/matrixio-everloop.c
+@@ -43,7 +43,8 @@ struct file_operations matrixio_everloop_file_operations = {
+     .open = matrixio_everloop_open,
+     .write = matrixio_everloop_write};
+ 
+-static int matrixio_everloop_uevent(struct device *dev, struct kobj_uevent_env *env)
++static int matrixio_everloop_uevent(const struct device *dev,
++				    struct kobj_uevent_env *env)
+ {
+ 	(void)dev; /* unused parameter */
+ 	add_uevent_var(env, "DEVMODE=%#o", 0666);
+@@ -53,6 +54,7 @@ static int matrixio_everloop_uevent(struct device *dev, struct kobj_uevent_env *
+ static int matrixio_everloop_probe(struct platform_device *pdev)
+ {
+ 	struct everloop_data *el;
++	int ret;
+ 
+ 	el = devm_kzalloc(&pdev->dev, sizeof(struct everloop_data), GFP_KERNEL);
+ 
+@@ -63,30 +65,51 @@ static int matrixio_everloop_probe(struct platform_device *pdev)
+ 
+ 	el->mio = dev_get_drvdata(pdev->dev.parent);
+ 
+-	alloc_chrdev_region(&el->devt, 0, 1, "matrixio_everloop");
++	ret = alloc_chrdev_region(&el->devt, 0, 1, "matrixio_everloop");
++	if (ret)
++		return ret;
++
+ 	el->cl = MATRIXIO_CLASS_CREATE("matrixio_everloop");
++	if (IS_ERR(el->cl)) {
++		ret = PTR_ERR(el->cl);
++		goto err_unregister_region;
++	}
+ 
+-	el->cl->dev_uevent = MATRIXIO_UEVENT_CAST(matrixio_everloop_uevent);
++	el->cl->dev_uevent = matrixio_everloop_uevent;
++	cdev_init(&el->cdev, &matrixio_everloop_file_operations);
++	ret = cdev_add(&el->cdev, el->devt, 1);
++	if (ret)
++		goto err_destroy_class;
+ 
+ 	el->device =
+ 	    device_create(el->cl, NULL, el->devt, NULL, "matrixio_everloop");
+ 
+ 	if (IS_ERR(el->device)) {
+-		dev_err(&pdev->dev, "Unable to create device "
+-				    "for matrix; errno = %ld\n",
+-			PTR_ERR(el->device));
++		ret = PTR_ERR(el->device);
++		dev_err(&pdev->dev,
++			"Unable to create MATRIX Everloop device: %d\n", ret);
++		goto err_delete_cdev;
+ 	}
+-	cdev_init(&el->cdev, &matrixio_everloop_file_operations);
+-	cdev_add(&el->cdev, el->devt, 1);
+ 
+ 	return 0;
++
++err_delete_cdev:
++	cdev_del(&el->cdev);
++err_destroy_class:
++	class_destroy(el->cl);
++err_unregister_region:
++	unregister_chrdev_region(el->devt, 1);
++	return ret;
+ }
+ 
+ static MATRIXIO_REMOVE_RETURN_TYPE matrixio_everloop_remove(struct platform_device *pdev)
+ {
+ 	struct everloop_data *el = dev_get_drvdata(&pdev->dev);
+ 
+-	unregister_chrdev(el->major, "matrixio_everloop");
++	device_destroy(el->cl, el->devt);
++	cdev_del(&el->cdev);
++	class_destroy(el->cl);
++	unregister_chrdev_region(el->devt, 1);
+ 
+ 	MATRIXIO_REMOVE_RETURN();
+ }
+diff --git a/src/matrixio-gpio.c b/src/matrixio-gpio.c
+index 680e32e..0e19992 100644
+--- a/src/matrixio-gpio.c
++++ b/src/matrixio-gpio.c
+@@ -43,7 +43,7 @@ static int matrixio_gpio_direction_input(struct gpio_chip *gc, unsigned offset)
+ 	regmap_write(chip->mio->regmap, MATRIXIO_GPIO_BASE, gpio_direction);
+ 	mutex_unlock(&chip->lock);
+ 
+-	MATRIXIO_REMOVE_RETURN();
++	return 0;
+ }
+ 
+ static int matrixio_gpio_direction_output(struct gpio_chip *gc, unsigned offset,
+@@ -69,7 +69,7 @@ static int matrixio_gpio_direction_output(struct gpio_chip *gc, unsigned offset,
+ 	regmap_write(chip->mio->regmap, MATRIXIO_GPIO_BASE + 1, gpio_value);
+ 	mutex_unlock(&chip->lock);
+ 
+-	MATRIXIO_REMOVE_RETURN();
++	return 0;
+ }
+ 
+ static int matrixio_gpio_get(struct gpio_chip *gc, unsigned offset)
+@@ -138,7 +138,7 @@ static int matrixio_gpio_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 
+-	MATRIXIO_REMOVE_RETURN();
++	return 0;
+ }
+ 
+ static MATRIXIO_REMOVE_RETURN_TYPE matrixio_gpio_remove(struct platform_device *pdev)
+diff --git a/src/matrixio-playback.c b/src/matrixio-playback.c
+index e76572b..11704b8 100644
+--- a/src/matrixio-playback.c
++++ b/src/matrixio-playback.c
+@@ -23,6 +23,8 @@
+ #include <linux/module.h>
+ #include <linux/moduleparam.h>
+ #include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/uio.h>
+ #include <linux/version.h>
+ #include <sound/core.h>
+ #include <sound/initval.h>
+@@ -226,21 +228,54 @@ matrixio_playback_pointer(struct snd_soc_component *component, struct snd_pcm_su
+ }
+ 
+ static int matrixio_playback_copy(struct snd_soc_component *component, struct snd_pcm_substream *substream,
+-				  int channel, snd_pcm_uframes_t pos,
+-				  void __user *buf, snd_pcm_uframes_t bytes)
++                                  int channel, snd_pcm_uframes_t pos,
++                                  void __user *buf, snd_pcm_uframes_t bytes)
+ {
+ 	int ret;
+ 	unsigned int copied;
+ 
+-	struct snd_pcm_runtime *runtime = substream->runtime;
++        ret = kfifo_from_user(&pcm_fifo, buf, bytes, &copied);
++	up(&sem);
++
++        return 0;
++}
+ 
+-	int frame_count = bytes_to_frames(runtime, bytes);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
++static int matrixio_playback_copy_iter(struct snd_soc_component *component,
++                                       struct snd_pcm_substream *substream,
++                                       int channel, unsigned long pos,
++                                       struct iov_iter *iter,
++                                       unsigned long bytes)
++{
++        unsigned char *buffer;
++        unsigned int copied;
+ 
+-	ret = kfifo_from_user(&pcm_fifo, buf, bytes, &copied);
+-	up(&sem);
++        (void)component;
++        (void)substream;
++        (void)channel;
++        (void)pos;
+ 
+-	return frame_count;
++        if (bytes > KERNEL_FIFO_SIZE || kfifo_avail(&pcm_fifo) < bytes)
++                return -ENOSPC;
++
++        buffer = kmalloc(bytes, GFP_KERNEL);
++        if (!buffer)
++                return -ENOMEM;
++
++        if (!copy_from_iter_full(buffer, bytes, iter)) {
++                kfree(buffer);
++                return -EFAULT;
++        }
++
++        copied = kfifo_in(&pcm_fifo, buffer, bytes);
++        kfree(buffer);
++        if (copied != bytes)
++                return -ENOSPC;
++
++        up(&sem);
++        return 0;
+ }
++#endif
+ 
+ static int matrixio_playback_select_info(struct snd_kcontrol *kcontrol,
+ 					 struct snd_ctl_elem_info *uinfo)
+@@ -334,6 +369,8 @@ static const struct snd_soc_component_driver matrixio_soc_platform = {
+     .pointer = matrixio_playback_pointer,
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
+     .copy_user = matrixio_playback_copy,
++#else
++    .copy = matrixio_playback_copy_iter,
+ #endif
+     .close = matrixio_playback_close,
+ };
+diff --git a/src/matrixio-regmap.c b/src/matrixio-regmap.c
+index d28d9e9..35026fe 100644
+--- a/src/matrixio-regmap.c
++++ b/src/matrixio-regmap.c
+@@ -69,7 +69,8 @@ struct file_operations matrixio_regmap_file_operations = {
+     .open = matrixio_regmap_open,
+     .unlocked_ioctl = matrixio_regmap_ioctl};
+ 
+-static int matrixio_regmap_uevent(struct device *dev, struct kobj_uevent_env *env)
++static int matrixio_regmap_uevent(const struct device *dev,
++				  struct kobj_uevent_env *env)
+ {
+ 	(void)dev; /* unused parameter */
+ 	add_uevent_var(env, "DEVMODE=%#o", 0666);
+@@ -79,6 +80,7 @@ static int matrixio_regmap_uevent(struct device *dev, struct kobj_uevent_env *en
+ static int matrixio_regmap_probe(struct platform_device *pdev)
+ {
+ 	struct regmap_data *el;
++	int ret;
+ 
+ 	el = devm_kzalloc(&pdev->dev, sizeof(struct regmap_data), GFP_KERNEL);
+ 
+@@ -89,30 +91,51 @@ static int matrixio_regmap_probe(struct platform_device *pdev)
+ 
+ 	el->mio = dev_get_drvdata(pdev->dev.parent);
+ 
+-	alloc_chrdev_region(&el->devt, 0, 1, "matrixio_regmap");
++	ret = alloc_chrdev_region(&el->devt, 0, 1, "matrixio_regmap");
++	if (ret)
++		return ret;
++
+ 	el->cl = MATRIXIO_CLASS_CREATE("matrixio_regmap");
++	if (IS_ERR(el->cl)) {
++		ret = PTR_ERR(el->cl);
++		goto err_unregister_region;
++	}
+ 
+-	el->cl->dev_uevent = MATRIXIO_UEVENT_CAST(matrixio_regmap_uevent);
++	el->cl->dev_uevent = matrixio_regmap_uevent;
++	cdev_init(&el->cdev, &matrixio_regmap_file_operations);
++	ret = cdev_add(&el->cdev, el->devt, 1);
++	if (ret)
++		goto err_destroy_class;
+ 
+ 	el->device =
+ 	    device_create(el->cl, NULL, el->devt, NULL, "matrixio_regmap");
+ 
+ 	if (IS_ERR(el->device)) {
+-		dev_err(&pdev->dev, "Unable to create device "
+-				    "for matrix; errno = %ld\n",
+-			PTR_ERR(el->device));
++		ret = PTR_ERR(el->device);
++		dev_err(&pdev->dev, "Unable to create MATRIX regmap device: %d\n",
++			ret);
++		goto err_delete_cdev;
+ 	}
+-	cdev_init(&el->cdev, &matrixio_regmap_file_operations);
+-	cdev_add(&el->cdev, el->devt, 1);
+ 
+ 	return 0;
++
++err_delete_cdev:
++	cdev_del(&el->cdev);
++err_destroy_class:
++	class_destroy(el->cl);
++err_unregister_region:
++	unregister_chrdev_region(el->devt, 1);
++	return ret;
+ }
+ 
+ static MATRIXIO_REMOVE_RETURN_TYPE matrixio_regmap_remove(struct platform_device *pdev)
+ {
+ 	struct regmap_data *el = dev_get_drvdata(&pdev->dev);
+ 
+-	unregister_chrdev(el->major, "matrixio_regmap");
++	device_destroy(el->cl, el->devt);
++	cdev_del(&el->cdev);
++	class_destroy(el->cl);
++	unregister_chrdev_region(el->devt, 1);
+ 
+ 	MATRIXIO_REMOVE_RETURN();
+ }
+diff --git a/src/matrixio-uart.c b/src/matrixio-uart.c
+index 7065490..80f108f 100644
+--- a/src/matrixio-uart.c
++++ b/src/matrixio-uart.c
+@@ -78,8 +78,28 @@ static void matrixio_uart_stop_tx(struct uart_port *port) {}
+ static void matrixio_uart_start_tx(struct uart_port *port)
+ {
+ 	struct matrixio_uart_status uart_status;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
++	unsigned char ch;
++#endif
+ 	spin_lock(&conf_lock);
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
++	/* serial-core replaced uart_state.xmit with tty_port.xmit_fifo.  Use
++	 * the exported helper so the FIFO and transmit accounting stay owned
++	 * by serial-core, as required by current in-tree UART drivers. */
++	while (uart_fifo_get(port, &ch)) {
++		do {
++			matrixio_read(matrixio, MATRIXIO_UART_BASE + 0x100,
++				      sizeof(uart_status),
++				      (void *)&uart_status);
++		} while (uart_status.uart_tx_busy);
++
++		matrixio_reg_write(matrixio, MATRIXIO_UART_BASE + 0x101, ch);
++	}
++
++	if (kfifo_len(&port->state->port.xmit_fifo) < WAKEUP_CHARS)
++		uart_write_wakeup(port);
++#else
+ 	while (1) {
+ 		do {
+ 			matrixio_read(matrixio, MATRIXIO_UART_BASE + 0x100,
+@@ -97,6 +117,7 @@ static void matrixio_uart_start_tx(struct uart_port *port)
+ 		if (MATRIXIO_UART_CIRC_EMPTY(port))
+ 			break;
+ 	}
++#endif
+ 
+ 	spin_unlock(&conf_lock);
+ }
+@@ -138,7 +159,7 @@ static int matrixio_uart_startup(struct uart_port *port)
+ 	dev_info(port->dev, "MATRIX Creator TTY has been loaded (IRQ=%d,%d)",
+ 		 irq, ret);
+ 
+-	MATRIXIO_REMOVE_RETURN();
++	return 0;
+ }
+ 
+ static void matrixio_uart_shutdown(struct uart_port *port)
+diff --git a/src/matrixio.dts b/src/matrixio.dts
+index dea0324..79a6ae8 100644
+--- a/src/matrixio.dts
++++ b/src/matrixio.dts
+@@ -38,18 +38,71 @@
+ 		target = <&gpio>;
+ 		__overlay__ {
+ 			matrixio_pins: matrixio_pins {
+-				brcm,pins = <5 26>; /* pin 26 for general GPIO, pin 5 for reset */
++				/* GPIO 5 is the MATRIX UART IRQ and GPIO 6 is the
++				 * microphone FIFO IRQ on the Creator schematic. */
++				brcm,pins = <5 6>;
+ 				brcm,function = <0 0>;
+ 			};
+ 		};
+ 	};
+ 
++	fragment@4 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-everloop@0 {
++				compatible = "matrixio-everloop";
++			};
++		};
++	};
++
++	fragment@5 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-uart@0 {
++				compatible = "matrixio-uart";
++				interrupts = <5 1>;
++				interrupt-parent = <&gpio>;
++				status = "okay";
++			};
++		};
++	};
++
++	fragment@6 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-gpio@0 {
++				compatible = "matrixio-gpio";
++				status = "okay";
++			};
++		};
++	};
++
++	fragment@8 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-env@0 {
++				compatible = "matrixio-env";
++				status = "okay";
++			};
++		};
++	};
++
++	fragment@9 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-imu@0 {
++				compatible = "matrixio-imu";
++				status = "okay";
++			};
++		};
++	};
++
+         fragment@10 {
+                 target = <&matrixio_core_0>;
+                 __overlay__ {
+                         matrix-mic@0 {
+                                 compatible = "matrixio-mic";
+-                                interrupts = <26 0x3>; /* CHANGED: Use pin 26 instead of pin 6 */
++				interrupts = <6 0x3>; /* both edges triggered */
+                                 interrupt-parent = <&gpio>;
+                         };
+                 };
+@@ -70,22 +123,14 @@
+                         };
+                 };
+         };
+-        fragment@13 {
+-                target = <&matrixio_core_0>;
+-                __overlay__ {
+-                        matrix-everloop@0 {
+-                                compatible = "matrixio-everloop";
+-                        };
+-                };
+-        };
+-        fragment@14 {
+-                target = <&matrixio_core_0>;
+-                __overlay__ {
+-                        matrix-gpio@0 {
+-                                compatible = "matrixio-gpio";
+-                        };
+-                };
+-        };
++	fragment@13 {
++		target = <&matrixio_core_0>;
++		__overlay__ {
++			matrixio-regmap@0 {
++				compatible = "matrixio-regmap";
++			};
++		};
++	};
+ 
+ 	__overrides__ {
+ 		cs0_pin  = <&frag1>,"brcm,pins:0",

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Restrict legacy driver nodes to explicit privileged hardware tools.
+KERNEL=="matrixio_regmap", OWNER="root", GROUP="root", MODE="0600"
+KERNEL=="matrixio_everloop", OWNER="root", GROUP="root", MODE="0600"

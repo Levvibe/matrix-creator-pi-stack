@@ -1,0 +1,14 @@
+[Unit]
+Description=Initialize MATRIX Creator FPGA and verify MCU
+After=local-fs.target systemd-modules-load.service
+Before=sound.target multi-user.target
+ConditionPathExists=/usr/local/lib/matrixio/system_creator.bit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/matrixio-initialize
+TimeoutStartSec=90
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

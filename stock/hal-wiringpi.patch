@@ -1,0 +1,15 @@
+diff --git a/cpp/driver/uart_control.cpp b/cpp/driver/uart_control.cpp
+index 26420c0..b8ec372 100644
+--- a/cpp/driver/uart_control.cpp
++++ b/cpp/driver/uart_control.cpp
+@@ -30,7 +30,9 @@ const uint16_t UART_BUSY = 0x0010;
+ uint16_t UartControl::GetUartValue() {
+   if (!bus_) return false;
+   uint16_t value;
+-  if (waitForInterrupt(kUartIRQ, -1) > 0) {
++  const WPIWfiStatus irq_status =
++      waitForInterrupt2(kUartIRQ, INT_EDGE_RISING, -1, 0);
++  if (irq_status.statusOK > 0) {
+     bus_->Read(kUartBaseAddress + 1, &value);
+     return value;
+   }

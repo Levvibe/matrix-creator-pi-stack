@@ -1,0 +1,3 @@
+# Patch context preserves upstream whitespace.
+stock/bookworm.patch -text -whitespace
+stock/hal-wiringpi.patch -text -whitespace

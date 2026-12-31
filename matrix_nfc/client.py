@@ -1,4 +1,4 @@
-"""Small blocking client. Keep calls off Jarvis's audio thread."""
+"""Small blocking client. Keep calls off an audio capture thread."""
 import json
 import socket
 from . import protocol

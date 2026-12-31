@@ -1,4 +1,4 @@
-matrixio-kernel-modules	https://github.com/matrix-io/matrixio-kernel-modules.git	77da992d03a31e1449566936e5820bf276634ec0
-matrix-creator-init	https://github.com/matrix-io/matrix-creator-init.git	012d331a567b74ad07937964013bdb3de23ee3c0
+matrixio-kernel-modules	https://github.com/kai5263499/matrixio-kernel-modules.git	50ecc2a6255e9a8490c7f3fd266acfa8d98e3a8a
 matrix-creator-hal	https://github.com/matrix-io/matrix-creator-hal.git	5eeac6a91687d56891fa421bf1e7a4132d9bd659
 xc3sprog	https://github.com/matrix-io/xc3sprog.git	f4bebd014da3e7e8f6b04dbe41de089b256a9a1b
+WiringPi	https://github.com/WiringPi/WiringPi.git	b2af17eea92238fa99dae5bf174b3cdf81b78656
