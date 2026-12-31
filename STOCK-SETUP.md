@@ -1,6 +1,6 @@
 # Install the stock MATRIX Creator stack on a spare SD card
 
-This is a draft installer for **MATRIX Creator, Raspberry Pi 3 Model B Rev 1.2, Raspberry Pi OS Bookworm 32-bit (armhf), and Linux 6.12.62+rpt-rpi-v7**. The commissioned system at that configuration was hardware-tested. A fresh installation with this script still needs a spare-card hardware trial. Use your saved SD card to return to the working system.
+This installer targets **MATRIX Creator, Raspberry Pi 3 Model B Rev 1.2, Raspberry Pi OS Bookworm 32-bit (armhf), and Linux 6.12.62+rpt-rpi-v7**. The original system at that configuration was hardware-tested. The standalone installer was validated through offline builds, simulated installation and rollback; a fresh-card hardware trial has not yet been performed. Keep your original SD card available to restore the working system.
 
 ## 1. Verify the OS and kernel
 
