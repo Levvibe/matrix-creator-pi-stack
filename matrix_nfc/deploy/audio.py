@@ -1,4 +1,4 @@
-"""One second of ALSA capture while Jarvis is stopped. Retain statistics only."""
+"""One second of ALSA capture with audio applications stopped. Retain statistics only."""
 from array import array
 import statistics
 import subprocess

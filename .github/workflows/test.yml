@@ -12,7 +12,7 @@ jobs:
           python-version: '3.11'
       - run: bash setup.sh verify-release
       - run: |
-          for script in setup.sh examples/*.sh upstream/*.sh matrix_nfc/{deploy,driver,firmware}/*.sh; do
+          for script in setup.sh examples/*.sh upstream/*.sh stock/*.sh matrix_nfc/{deploy,driver,firmware}/*.sh; do
             bash -n "$script" || exit
           done
       - run: |
@@ -22,3 +22,6 @@ jobs:
             echo 'Preflight must reject an ordinary CI runner'
             exit 1
           fi
+      - run: |
+          if bash setup.sh install-stock /dev/null; then exit 1; fi
+          if bash setup.sh rollback-stock; then exit 1; fi

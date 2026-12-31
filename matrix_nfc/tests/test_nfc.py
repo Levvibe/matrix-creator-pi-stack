@@ -1,4 +1,4 @@
-"""Offline regression suite. No hardware, tag or Jarvis access."""
+"""Offline regression suite. No hardware or tag access."""
 from pathlib import Path
 import tempfile
 import threading

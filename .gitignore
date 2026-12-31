@@ -11,3 +11,7 @@ __pycache__/
 nfc-build.*/
 build/
 combined/
+creator-upstream/
+*.bit
+!matrix_nfc/firmware/release/creator-nfc-v1.bit
+*.dtbo

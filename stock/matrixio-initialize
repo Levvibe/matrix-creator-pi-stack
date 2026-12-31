@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+
+device="spi0.0"
+driver_dir="/sys/bus/spi/drivers/matrixio-core"
+device_dir="/sys/bus/spi/devices/$device"
+programmer="/usr/local/lib/matrixio/xc3sprog"
+bitstream="/usr/local/lib/matrixio/system_creator.bit"
+firmware_info="/usr/local/lib/matrixio/firmware_info"
+
+rebind() {
+    if [ -d "$device_dir" ] && [ ! -L "$device_dir/driver" ] && [ -w "$driver_dir/bind" ]; then
+        printf '%s' "$device" > "$driver_dir/bind"
+    fi
+}
+
+i=0
+while [ ! -d "$device_dir" ] && [ "$i" -lt 30 ]; do
+    sleep 0.2
+    i=$((i + 1))
+done
+[ -d "$device_dir" ] || { echo "MATRIX SPI device did not appear" >&2; exit 1; }
+
+trap rebind EXIT HUP INT TERM
+if [ -L "$device_dir/driver" ]; then
+    printf '%s' "$device" > "$driver_dir/unbind"
+fi
+
+timeout 45 "$programmer" -c matrix_creator "$bitstream" -p 1
+rebind
+trap - EXIT HUP INT TERM
+
+i=0
+while [ ! -e /dev/matrixio_regmap ] && [ "$i" -lt 50 ]; do
+    sleep 0.2
+    i=$((i + 1))
+done
+[ -e /dev/matrixio_regmap ] || { echo "MATRIX regmap did not return after FPGA programming" >&2; exit 1; }
+
+# FPGA reconfiguration can leave the Creator's SAM3 held briefly. Retry the
+# documented reset line so a slightly slow cold boot does not interrupt startup.
+i=0
+while [ "$i" -lt 5 ]; do
+    /usr/bin/pinctrl set 18 op dh
+    /usr/bin/pinctrl set 18 op dl
+    /usr/bin/pinctrl set 18 op dh
+    sleep 1
+    result=$(timeout 10 "$firmware_info" || true)
+    printf '%s\n' "$result"
+    if printf '%s\n' "$result" | grep -q 'MCU ID = 0x10' &&
+       printf '%s\n' "$result" | grep -q 'MCU version = 0x180720'; then
+        exit 0
+    fi
+    i=$((i + 1))
+done
+
+echo "MATRIX SAM3 did not become ready after five reset attempts" >&2
+exit 1

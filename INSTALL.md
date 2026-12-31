@@ -18,7 +18,7 @@ arecord -l
 sudo sha256sum /usr/local/sbin/matrixio-initialize /usr/local/lib/matrixio/system_creator.bit
 ~~~
 
-The stock fingerprint guard requires the following values. It stops before changing firmware if the layout or hashes differ.
+The stock fingerprint guard requires the following values. The public stock installer uses a comment-scrubbed initializer by default, which fails this check. See the stock guide for the optional original initializer input. It stops before changing firmware if the layout or hashes differ.
 
 | File | SHA-256 |
 | --- | --- |

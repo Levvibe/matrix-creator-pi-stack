@@ -14,6 +14,16 @@ printf 'Kernel: %s\n' "$(uname -r)"
 printf 'Board: '
 tr -d '\000' < /proc/device-tree/model
 printf '\n'
+if [[ -x /usr/local/lib/matrixio/firmware_info ]]; then
+    firmware=$(timeout 10 /usr/local/lib/matrixio/firmware_info)
+    printf '%s\n' "$firmware"
+    grep -qx 'MCU ID = 0x10' <<< "$firmware"
+    grep -qx 'MCU version = 0x180720' <<< "$firmware"
+fi
+if [[ -r /sys/module/spi_bcm2835/parameters/polling_limit_us ]]; then
+    printf 'SPI polling limit (us): '
+    cat /sys/module/spi_bcm2835/parameters/polling_limit_us
+fi
 test -c /dev/matrixio_everloop || { echo 'MATRIX Everloop device missing' >&2; exit 1; }
 echo 'PASS: Everloop device (visual LED test still required)'
 /sbin/modinfo -n matrixio_mic

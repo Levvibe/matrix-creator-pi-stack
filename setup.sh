@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Safe stock preparation and diagnostics; no automatic installation.
+# Stock build, explicit installation, rollback and hardware diagnostics.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 source_dir="$here/creator-upstream"
@@ -9,7 +9,10 @@ usage() {
 Usage: bash setup.sh COMMAND
   prepare          fetch pinned upstream sources (new directory only)
   preflight        read-only report of compatibility and stock prerequisites
-  build-base       build stock modules/overlay; does not install or load them
+  fetch-stock PATH obtain the pinned non-free image from its original publisher
+  build-base       build helpers and stock modules for the exact running kernel
+  install-stock IMAGE [ORIGINAL_INITIALIZER]   install for next boot (sudo)
+  rollback-stock   remove this installer's stock files for next boot (sudo)
   verify-release   verify candidate firmware and run offline NFC tests
   hardware-check [--nfc]  test installed hardware; existing apps must be stopped
 See QUICKSTART.md before installing anything.
@@ -44,7 +47,30 @@ case "${1:-}" in
     [[ $# -eq 1 ]] || { usage; exit 2; }
     [[ "$EUID" != 0 ]] || { echo 'Run as your normal user.' >&2; exit 1; }
     bash "$here/upstream/fetch.sh" "$source_dir"
-    printf "%s\\n" "bd9fe1928454aad9e25fdc54ad28fb174ab6c8c54594162d6050c426ecfee1ce  $source_dir/matrix-creator-init/blob/system_creator.bit" | sha256sum -c -
+    git -C "$source_dir/matrixio-kernel-modules" -c core.autocrlf=false apply "$here/stock/bookworm.patch"
+    (cd "$source_dir/matrixio-kernel-modules"; sha256sum -c "$here/stock/kernel.sha256")
+    git -C "$source_dir/matrix-creator-hal" -c core.autocrlf=false apply "$here/stock/hal-wiringpi.patch"
+    (cd "$source_dir/matrix-creator-hal"; sha256sum -c "$here/stock/hal.sha256")
+    ;;
+  fetch-stock)
+    [[ $# -eq 2 && "$EUID" != 0 ]] || { usage; exit 2; }
+    [[ ! -e "$2" && ! -L "$2" ]] || { echo 'Destination exists.' >&2; exit 1; }
+    echo 'Read the stock firmware terms linked in STOCK-SETUP.md before retrieving.'
+    scratch=$(mktemp)
+    trap 'rm -f -- "$scratch"' EXIT
+    curl -fLSs --proto '=https' --max-time 60 -o "$scratch" https://raw.githubusercontent.com/matrix-io/matrix-creator-init/012d331a567b74ad07937964013bdb3de23ee3c0/blob/system_creator.bit
+    echo "bd9fe1928454aad9e25fdc54ad28fb174ab6c8c54594162d6050c426ecfee1ce  $scratch" | sha256sum -c -
+    (set -o noclobber; cat "$scratch" > "$2")
+    ;;
+  install-stock)
+    [[ $# -eq 2 || $# -eq 3 ]] || { usage; exit 2; }
+    require_tested_host || { echo 'Exact Bookworm baseline required.' >&2; exit 1; }
+    shift
+    bash "$here/stock/install.sh" install "$@"
+    ;;
+  rollback-stock)
+    [[ $# -eq 1 ]] || { usage; exit 2; }
+    bash "$here/stock/install.sh" rollback
     ;;
   preflight)
     [[ $# -eq 1 ]] || { usage; exit 2; }
@@ -69,8 +95,7 @@ case "${1:-}" in
     require_tested_host || { echo 'This preview only attempts builds for the hardware-tested configuration.' >&2; exit 1; }
     test -d "/lib/modules/$(uname -r)/build" || { echo 'Matching kernel headers required.' >&2; exit 1; }
     test -d "$source_dir/matrixio-kernel-modules/src" || { echo 'Run prepare first.' >&2; exit 1; }
-    make -C "$source_dir/matrixio-kernel-modules/src"
-    echo 'Build complete; no files installed. The produced modules are not hardware-validated.'
+    bash "$here/stock/build.sh" full
     ;;
   verify-release)
     [[ $# -eq 1 ]] || { usage; exit 2; }
