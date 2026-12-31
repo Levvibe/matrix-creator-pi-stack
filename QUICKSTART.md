@@ -1,6 +1,6 @@
 # Quick start
 
-Use a spare SD card, a MATRIX Creator and a Raspberry Pi 3 Model B Rev 1.2 with 32-bit Raspberry Pi OS Bookworm and kernel 6.12.62+rpt-rpi-v7. For a clean stock setup, follow the [step-by-step stock guide](STOCK-SETUP.md). Fresh-card hardware validation is pending. [Compatibility limits](COMPATIBILITY.md)
+Use a spare SD card, a MATRIX Creator and a Raspberry Pi 3 Model B Rev 1.2 with 32-bit Raspberry Pi OS Bookworm and kernel 6.12.62+rpt-rpi-v7. For a clean stock setup, follow the [step-by-step stock guide](STOCK-SETUP.md). The installer has passed offline build and rollback checks; verify your fresh-card setup before relying on it. [Compatibility and validation](COMPATIBILITY.md)
 
 If your stock setup already works, run:
 
